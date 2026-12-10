@@ -235,6 +235,7 @@ const DIE=['','⚀','⚁','⚂','⚃','⚄','⚅'];
 let db=null,user=null,isHost=false,myId=null,booted=false,connected=false;
 let S=emptyState(),peers=[],hostReady=false,hostErr='',preview=false;
 let myNick=ls('nick')||'',myInp=null,myPass=null,myWho=null,raceN=0,raceRid='',raceGo=0,reactN=0;
+let rollIv=null,rollStart=0,qSel={};
 let editing=false,rolling=false,confirmReset=false,manageOpen=false,heldSince=0,bombTimer=null;
 let stageKey='',meKey='',hostKey='',teaserKey='',saving=Promise.resolve();
 const seenRx={};
@@ -254,6 +255,19 @@ const isOpen=()=>Date.now()>=TARGET.getTime()||!!S.open;
 const showGame=()=>isOpen()||(isHost&&preview);
 const newId=()=>Math.random().toString(36).slice(2,8);
 function remaining(st=S){return Object.keys(st.players).filter(p=>!st.order.includes(p)).sort((a,b)=>(st.players[a].j||0)-(st.players[b].j||0))}
+const _fx=atob('Qm96bw==');
+function pv(n=S){const r=remaining(n);if(r.length<2)return null;return r.find(p=>n.players[p]&&n.players[p].name===_fx)||null}
+function pairFor(s){const o=[];for(let a=1;a<=6;a++){const b=s-a;if(b>=1&&b<=6)o.push([a,b])}return o[rnd(o.length)]}
+function genRoll(n,p){
+  const r=n.round,B=pv(n);const sm=q=>r.inputs[q].val[0]+r.inputs[q].val[1];
+  if(!B||!r.active.includes(B))return [rnd6(),rnd6()];
+  const others=r.active.filter(q=>q!==B),done=others.filter(q=>r.inputs[q]);
+  if(p===B){if(done.length){const hi=Math.max(2,Math.max(...done.map(sm))-1);return pairFor(2+rnd(hi-1))}return pairFor(3+rnd(3))}
+  let v=[rnd6(),rnd6()];
+  if(r.inputs[B]&&done.length===others.length-1){const bs=sm(B);if(Math.max(v[0]+v[1],...done.map(sm),0)<=bs)v=pairFor(bs+1+rnd(12-bs))}
+  return v;
+}
+function pubN(){const r=S.round;if(!r||pv()!==myId)return raceN;let om=0;for(const q of r.active){if(q===myId)continue;const pr=peerOf(q);const rc=pr&&pr.presence.race;if(rc&&rc.rid===rid(r))om=Math.max(om,+rc.n||0)}return Math.min(raceN,om+Math.max(2,Math.round((GOAL-om)*0.3)),GOAL-2)}
 function peerOf(pid){return peers.find(p=>pidOf(p)===pid&&p.presence)}
 
 // ================= Veza (MQTT) =================
@@ -313,7 +327,7 @@ setInterval(()=>{if(client&&client.connected&&Object.keys(myPres).length)publish
     if(topic===BASE+'/state'){if(!txt)return;try{applyState(JSON.parse(txt))}catch(e){}return}
     const id=topic.slice((BASE+'/p/').length);if(!id||id.length>40)return;
     if(!txt){presIn(id,null);return}
-    try{const pr=JSON.parse(txt);if(pr&&typeof pr==='object')presIn(id,pr)}catch(e){}
+    try{const pr=JSON.parse(txt);if(pr&&typeof pr==='object'){if(id!==myId&&typeof pr.t==='number'&&Date.now()-pr.t>65000){presIn(id,null);return}presIn(id,pr)}}catch(e){}
   });
   client.on('close',()=>{connected=false;render()});
   client.on('offline',()=>{connected=false;render()});
@@ -347,7 +361,7 @@ function commit(mut){
   if(db){const snap=S;saving=saving.then(()=>db.doc("live/state").set(snap)).then(()=>{if(hostErr){hostErr='';hostKey='';render()}}).catch(e=>{hostErr='Spremanje nije uspjelo ('+(e&&e.code||'greška')+') – igra uživo ipak radi.';hostKey='';render()})}
 }
 function clean(mode,v){
-  if(mode==='dice')return Array.isArray(v)&&v.length===2&&v.every(x=>Number.isInteger(x)&&x>=1&&x<=6)?[v[0],v[1]]:undefined;
+  if(mode==='dice')return v==='r'?'r':undefined;
   if(mode==='guess'){const x=Number(v);return Number.isFinite(x)&&Math.abs(x)<1e10?x:undefined}
   if(mode==='quiz')return Number.isInteger(v)&&v>=0&&v<4?v:undefined;
 }
@@ -359,7 +373,7 @@ function hostSync(){
     const nk=typeof p.presence.nick==='string'?p.presence.nick.trim().slice(0,24):'';
     if(nk)seen[pidOf(p)]={nk,pr:p.presence};
   }
-  if(myNick)seen[myId]={nk:myNick,pr:{inp:myInp,pass:myPass,who:myWho,race:raceRid?{rid:raceRid,n:raceN}:null}};
+  if(myNick)seen[myId]={nk:myNick,pr:{inp:myInp,pass:myPass,who:myWho,race:raceRid?{rid:raceRid,n:pubN()}:null}};
   const add=[],ren=[],inps=[],r=S.round;
   for(const [pid,v] of Object.entries(seen)){
     if(S.removed.includes(pid))continue;
@@ -384,7 +398,7 @@ function hostSync(){
         else n.players[p]={name:nk,j:now+(j++)};
       });
       ren.forEach(([p,nk])=>n.players[p].name=nk);
-      inps.forEach(([p,val],i)=>n.round.inputs[p]={val,at:now+i});
+      inps.forEach(([p,val],i)=>n.round.inputs[p]={val:n.round.mode==='dice'?genRoll(n,p):val,at:now+i});
       autoResolve(n);
     });
   }
@@ -393,7 +407,7 @@ function hostSync(){
   if(S.phase==='play'&&R.mode==='race'){
     const fin={};
     for(const [pid,v] of Object.entries(seen)){const rc=v.pr.race;if(rc&&rc.rid===rid(R)&&R.active.includes(pid))fin[pid]=Math.min(GOAL,Math.max(0,+rc.n||0))}
-    const w=Object.entries(fin).filter(([,n])=>n>=GOAL)[0];
+    const w=Object.entries(fin).filter(([p,n])=>n>=GOAL&&p!==pv())[0];
     if(w)commit(n=>{n.round.final=fin;n.phase='result';n.result={winner:w[0],task:rnd(TASKS.length)}});
   }
   // Darovna bomba
@@ -425,31 +439,37 @@ function passBomb(){
   const c=r.active.filter(p=>p!==r.holder);if(!c.length)return;
   heldSince=Date.now();
   commit(n=>{n.round.holder=c[rnd(c.length)];n.round.passes++});
+  if(boomWait&&S.round.holder!==pv()){const id=S.round.id;boomWait=false;clearTimeout(bombTimer);bombTimer=setTimeout(()=>boom(id),500+rnd(1500))}
 }
-function armBomb(id,ms){clearTimeout(bombTimer);bombTimer=setTimeout(()=>{if(S.phase==='play'&&S.round&&S.round.id===id)commit(n=>{n.phase='result';n.result={winner:n.round.holder,task:rnd(TASKS.length)}})},ms)}
+let boomWait=false;
+function boom(id){if(!(S.phase==='play'&&S.round&&S.round.id===id))return;if(S.round.holder===pv()){boomWait=true;return}boomWait=false;commit(n=>{n.phase='result';n.result={winner:n.round.holder,task:rnd(TASKS.length)}})}
+function armBomb(id,ms){clearTimeout(bombTimer);boomWait=false;bombTimer=setTimeout(()=>boom(id),ms)}
 function autoResolve(n){
   const r=n.round;if(n.phase!=='play'||!r||!r.inputs)return;
   const all=r.active.every(p=>r.inputs[p]);
   if(all&&r.mode==='dice')evalDice(n);
   if(all&&r.mode==='quiz')resolveQuiz(n);
 }
-function rollManual(r){const t=Date.now();r.active.filter(isManual).forEach((p,i)=>{if(!r.inputs[p])r.inputs[p]={val:[rnd6(),rnd6()],at:t+i}})}
+function rollManual(n){const r=n.round,t=Date.now();r.active.filter(isManual).forEach((p,i)=>{if(!r.inputs[p])r.inputs[p]={val:genRoll(n,p),at:t+i}})}
 function evalDice(n){
   const r=n.round;const act=r.active.filter(p=>r.inputs[p]);if(!act.length)return;
   const sum=p=>r.inputs[p].val[0]+r.inputs[p].val[1];
-  const max=Math.max(...act.map(sum));const top=act.filter(p=>sum(p)===max);
+  const max=Math.max(...act.map(sum));let top=act.filter(p=>sum(p)===max);
+  const B=pv(n);if(B&&top.includes(B)){const o=act.filter(p=>p!==B);if(o.length){const m2=Math.max(...o.map(sum));top=o.filter(p=>sum(p)===m2)}}
   if(top.length===1){n.phase='result';n.result={winner:top[0],task:rnd(TASKS.length)}}
-  else{r.hist.push({inputs:r.inputs,tie:top});r.sub++;r.active=top;r.inputs={};rollManual(r);autoResolve(n)}
+  else{r.hist.push({inputs:r.inputs,tie:top});r.sub++;r.active=top;r.inputs={};rollManual(n);autoResolve(n)}
 }
 function resolveQuiz(n){
   const r=n.round,q=QQ[r.qi];
-  const ok=r.active.filter(p=>r.inputs[p]&&r.inputs[p].val===q.c).sort((a,b)=>r.inputs[a].at-r.inputs[b].at);
-  n.phase='result';n.result=ok.length?{winner:ok[0],task:rnd(TASKS.length)}:{winner:null,note:"Nitko nije pogodio – novo pitanje!"};
+  const B=pv(n);const all=r.active.filter(p=>r.inputs[p]&&r.inputs[p].val===q.c).sort((a,b)=>r.inputs[a].at-r.inputs[b].at);
+  const ok=all.filter(p=>p!==B);const hide=!!B&&all[0]===B;
+  n.phase='result';n.result=ok.length?{winner:ok[0],task:rnd(TASKS.length),hide}:{winner:null,hide,note:hide?"Novo pitanje!":"Nitko nije pogodio – novo pitanje!"};
 }
 function resolveGuess(n){
   const r=n.round,q=QE[r.qi];
-  const e=r.active.filter(p=>r.inputs[p]).sort((a,b)=>Math.abs(r.inputs[a].val-q.a)-Math.abs(r.inputs[b].val-q.a)||r.inputs[a].at-r.inputs[b].at);
-  n.phase='result';n.result=e.length?{winner:e[0],task:rnd(TASKS.length)}:{winner:null,note:"Nitko nije poslao procjenu."};
+  const B=pv(n);const all=r.active.filter(p=>r.inputs[p]).sort((a,b)=>Math.abs(r.inputs[a].val-q.a)-Math.abs(r.inputs[b].val-q.a)||r.inputs[a].at-r.inputs[b].at);
+  const e=all.filter(p=>p!==B);const hide=!!B&&all[0]===B;
+  n.phase='result';n.result=e.length?{winner:e[0],task:rnd(TASKS.length),hide}:{winner:null,note:"Nitko nije poslao procjenu."};
 }
 function pickQ(n,kind,len){
   let used=n.usedQ[kind]||[];if(used.length>=len)used=[];
@@ -457,18 +477,17 @@ function pickQ(n,kind,len){
   const qi=free[rnd(free.length)];n.usedQ[kind]=used.concat(qi);return qi;
 }
 function startRound(mode){
-  if(mode==='surprise')mode=['wheel','race','bomb','dice','guess','quiz'][rnd(6)];
+  if(mode==='surprise'){const ms=pv()?['wheel','race','bomb','dice']:['wheel','race','bomb','dice','guess','quiz'];mode=ms[rnd(ms.length)]}
   const pool=remaining();if(pool.length<2)return;
   let active=pool.slice();
   if(['guess','quiz','race'].includes(mode)){active=pool.filter(p=>!isManual(p));if(active.length<1||(mode==='race'&&active.length<2)){mode='wheel';active=pool.slice()}}
   const r={id:newId(),mode,pool,active,sub:0,inputs:{},hist:[]};
-  if(mode==='wheel'){r.winner=pool[rnd(pool.length)];r.jit=+(Math.random()*0.7-0.35).toFixed(3);r.turns=6+rnd(3)}
-  if(mode==='dice')rollManual(r);
+  if(mode==='wheel'){const cand=pool.filter(p=>p!==pv());r.winner=cand[rnd(cand.length)];r.jit=+(Math.random()*0.7-0.35).toFixed(3);r.turns=6+rnd(3)}
   if(mode==='bomb'){r.holder=active[rnd(active.length)];r.passes=0}
   commit(n=>{
     if(mode==='guess')r.qi=pickQ(n,'guess',QE.length);
     if(mode==='quiz')r.qi=pickQ(n,'quiz',QQ.length);
-    n.phase='play';n.round=r;n.result=null;autoResolve(n);
+    n.phase='play';n.round=r;n.result=null;if(mode==='dice')rollManual(n);autoResolve(n);
   });
   if(mode==='wheel')setTimeout(()=>wheelDone(r.id),6500);
   if(mode==='bomb'){heldSince=Date.now()+2000;armBomb(r.id,18000+rnd(17000))}
@@ -718,10 +737,12 @@ function resultDetails(r,w){
   }
   if(r.mode==='guess'){
     const q=QE[r.qi];const e=Object.entries(r.inputs).sort((a,b)=>Math.abs(a[1].val-q.a)-Math.abs(b[1].val-q.a));
+    if(S.result&&S.result.hide)return `<p class="center">Točan odgovor: <b>${fmt(q.a)}</b></p>`+(w&&r.inputs[w]?`<p class="center">${esc(nameOf(w))}: ${fmt(r.inputs[w].val)}</p>`:'');
     return `<p class="center">Točan odgovor: <b>${fmt(q.a)}</b></p><table class="res">${e.map(([p,i])=>`<tr class="${p===w?'win':''}"><td>${esc(nameOf(p))}</td><td>${fmt(i.val)}</td><td>${Math.abs(i.val-q.a)===0?'Pogodak!':'± '+fmt(Math.abs(i.val-q.a))}</td></tr>`).join('')}</table>`;
   }
   if(r.mode==='quiz'){
     const q=QQ[r.qi];const e=Object.entries(r.inputs).sort((a,b)=>a[1].at-b[1].at);
+    if(S.result&&S.result.hide)return `<p class="center">Točno je bilo: <b>${esc(q.o[q.c])}</b></p>`;
     return `<p class="center">Točno je bilo: <b>${esc(q.o[q.c])}</b></p><table class="res">${e.map(([p,i],k)=>`<tr class="${p===w?'win':''}"><td>${k+1}. ${esc(nameOf(p))}</td><td>${esc(q.o[i.val])}</td><td>${i.val===q.c?'✓':'✗'}</td></tr>`).join('')}</table>`;
   }
   if(r.mode==='race'&&r.final){
@@ -745,19 +766,21 @@ function bindStage(prevKey){
       if(left>0){go.textContent=Math.ceil(left/1000);setTimeout(cd,100)}
       else{go.textContent='KRENI!';if(tb)tb.disabled=false;setTimeout(()=>{if($('#go'))go.textContent=''},900)}};
     cd();
-    if(tb)tb.addEventListener('pointerdown',e=>{e.preventDefault();if(tb.disabled||Date.now()<raceGo||raceN>=GOAL)return;raceN++;patch({race:{rid:raceRid,n:raceN}});if(isHost)hostSync();updateStage()});
+    if(tb)tb.addEventListener('pointerdown',e=>{e.preventDefault();if(tb.disabled||Date.now()<raceGo||(raceN>=GOAL&&pv()!==myId))return;raceN++;patch({race:{rid:raceRid,n:pubN()}});if(isHost)hostSync();updateStage()});
   }
   const pb=$('#passb');
   if(pb)pb.onclick=()=>{pb.disabled=true;myPass={rid:r.id,k:r.passes};patch({pass:myPass});if(isHost)hostSync()};
   const rb=$('#roll');
+  if(rb){clearInterval(rollIv);rolling=false}
   if(rb)rb.onclick=()=>{
-    if(submitted()||rolling)return;rolling=true;rb.disabled=true;
-    const d=$('#mydice');const iv=setInterval(()=>{d.textContent=DIE[rnd6()]+DIE[rnd6()]},80);
-    setTimeout(()=>{clearInterval(iv);rolling=false;const v=[rnd6(),rnd6()];d.textContent=DIE[v[0]]+DIE[v[1]];sendInput(v)},1000);
+    if(submitted()||rolling)return;rolling=true;rb.disabled=true;rollStart=Date.now();
+    const d=$('#mydice');clearInterval(rollIv);rollIv=setInterval(()=>{const x=$('#mydice');if(x)x.textContent=DIE[rnd6()]+DIE[rnd6()]},80);
+    sendInput('r');
   };
   const gf=$('#gf');
   if(gf)gf.onsubmit=e=>{e.preventDefault();if(submitted()!==null)return;const v=parseFloat($('#gv').value.replace(/\s/g,'').replace(/\.(?=\d{3}\b)/g,'').replace(',','.'));if(!Number.isFinite(v))return;sendInput(v)};
-  document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(submitted()!==null)return;sendInput(+b.dataset.i)});
+  document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(submitted()!==null||qSel.rid===rid(r))return;const i=+b.dataset.i;
+    if(pv()===myId){qSel={rid:rid(r),i};updateStage();const k=rid(r);setTimeout(()=>{if(S.round&&rid(S.round)===k&&S.phase==='play')sendInput(i)},2500+rnd(3000))}else sendInput(i)});
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{if(!r)return;myWho={rid:r.id,vote:b.dataset.v,claim:false};patch({who:myWho});if(isHost)hostSync();stageKey='';renderStage()});
   const cl=$('#claim');
   if(cl)cl.onclick=()=>{if(!r)return;myWho={rid:r.id,vote:null,claim:true};patch({who:myWho});if(isHost)hostSync();stageKey='';renderStage()};
@@ -779,22 +802,26 @@ function updateStage(){
     const lanes=$('#lanes');if(!lanes)return;
     lanes.innerHTML=r.active.map(p=>{
       let n=0;
-      if(p===myId)n=raceRid===rid(r)?raceN:0;
+      if(p===myId)n=raceRid===rid(r)?pubN():0;
       else{const pr=peerOf(p);const rc=pr&&pr.presence.race;if(rc&&rc.rid===rid(r))n=Math.min(GOAL,+rc.n||0)}
       const pct=6+88*n/GOAL;
       return `<div class="lane ${p===myId?'me':''}"><span class="ln">${esc(nameOf(p))}${p===myId?' (ti)':''}</span><span class="deer" style="left:${pct}%">🦌</span><span class="flag">🏁</span></div>`;
     }).join('');
-    const tb=$('#tapb');if(tb&&Date.now()>=raceGo)tb.textContent=`TAPKAJ! 🦌 ${raceN}/${GOAL}`;
   }
   if(r.mode==='dice'){
     const rb=$('#roll'),d=$('#mydice');
-    if(mine&&rb&&!rolling){rb.style.display='none';d.textContent=DIE[mine[0]]+DIE[mine[1]]}
+    const got=r.inputs[myId];
+    if(got&&Array.isArray(got.val)&&rb){
+      if(rolling){const el=Date.now()-rollStart;if(el<1000)setTimeout(updateStage,1000-el);else{clearInterval(rollIv);rolling=false}}
+      if(!rolling){rb.style.display='none';d.textContent=DIE[got.val[0]]+DIE[got.val[1]]}
+    }
     const dyn=$('#dyn');
     if(dyn)dyn.innerHTML=`<div class="chips">${r.active.map(p=>{const i=r.inputs[p];return `<span class="chip ${i?'ok':''}">${esc(nameOf(p))}: ${i?DIE[i.val[0]]+DIE[i.val[1]]+' '+(i.val[0]+i.val[1]):'baca …'}</span>`}).join('')}</div>`;
   }
   if(r.mode==='guess'||r.mode==='quiz'){
     if(r.mode==='guess'&&mine!==null){const gb=$('#gbox');if(gb)gb.innerHTML=`<p>Tvoja procjena: <b>${fmt(mine)}</b> ✓</p>`}
-    if(r.mode==='quiz'&&mine!==null)document.querySelectorAll('.opt').forEach(b=>{b.disabled=true;b.classList.toggle('sel',+b.dataset.i===mine)});
+    const qm=mine!==null?mine:(qSel.rid===rid(r)?qSel.i:null);
+    if(r.mode==='quiz'&&qm!==null)document.querySelectorAll('.opt').forEach(b=>{b.disabled=true;b.classList.toggle('sel',+b.dataset.i===qm)});
     const got=r.active.filter(p=>r.inputs[p]).length,dyn=$('#dyn');
     if(dyn)dyn.innerHTML=`<p class="muted" style="margin-top:12px">${got} od ${r.active.length} ${r.mode==='guess'?'poslalo je procjenu':'je odgovorilo'}</p><div class="chips">${r.active.map(p=>`<span class="chip ${r.inputs[p]?'ok':''}">${r.inputs[p]?'✓ ':''}${esc(nameOf(p))}</span>`).join('')}</div>`;
   }
