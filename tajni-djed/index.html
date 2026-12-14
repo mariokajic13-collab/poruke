@@ -171,6 +171,7 @@ ol.order{margin:10px 0 0;padding-left:22px;line-height:1.8}
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // ================= Sadržaj =================
+const KEYS={"a202e9adc7152523a9f871b5acb1b2e09ba3cf71a48e582af06be4e4305bd839": "Ana", "9ed5ffd9df93e0b38c6ba87b12852757b2ef789b0319695df7869e2ee640fc13": "Mario B.", "1bd02676ff32b6ff0c797bd9e334a6e268c17f148a19ee2e3686a67622b35cf4": "Mario K.", "f3e04922771a5c3ca522ac81c907025c637eaf9265d936135d9b63c1edb0f729": "Mari", "212e1e7ed816480a6b146bbe7671b3b2aca5609acd60ad9e40dc1d61def7ac02": "Mladenko", "9040793d36bd5d27d78e0abd52c527b47b78f2bb60954fdfc0632204f923227e": "Gordana", "26b437e2b7615a082fbf58aed6b88fa20a296f844ca433eb1a6f57371bb73d39": "Ilona", "289a75938710f88bbaaca6859a7e25c6bec1ba396bc9dd77049534aeb9b78fed": "Jelena", "360951064f21f1aa6e8568cc3d5b07745953c96305546ca0188718556bee4a44": "Bozo"};
 const NAMES=["Ana","Mario B.","Mario K.","Mari","Mladenko","Gordana","Ilona","Jelena","Bozo"];
 const TARGET=new Date('2026-12-24T20:00:00+01:00');
 const GOAL=60;
@@ -246,7 +247,7 @@ const DIE=['','⚀','⚁','⚂','⚃','⚄','⚅'];
 // ================= Stanje =================
 let db=null,user=null,isHost=false,myId=null,booted=false,connected=false;
 let S=emptyState(),peers=[],hostReady=false,hostErr='',preview=false;
-let myNick=ls('nick')||'',myInp=null,myPass=null,myWho=null,raceN=0,raceRid='',raceGo=0,reactN=0;
+let myNick='',myInp=null,myPass=null,myWho=null,raceN=0,raceRid='',raceGo=0,reactN=0;
 let rollIv=null,rollStart=0,qSel={};
 let editing=false,rolling=false,confirmReset=false,manageOpen=false,heldSince=0,bombTimer=null;
 let stageKey='',meKey='',hostKey='',teaserKey='',saving=Promise.resolve();
@@ -317,9 +318,11 @@ setInterval(()=>{if(client&&client.connected&&Object.keys(myPres).length)publish
 
 (async()=>{
   render();
-  myId=ls('uid');if(!myId){myId='g'+newId()+newId();ls('uid',myId)}
-  const qs=new URLSearchParams(location.search);const hk=qs.get('voditelj');
-  if(hk){ls('hk',hk);qs.delete('voditelj');history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs:'')+location.hash)}
+  const qs=new URLSearchParams(location.search);const hk=qs.get('voditelj'),kc=qs.get('k');
+  if(hk)ls('hk',hk);if(kc)ls('kc',kc.trim().toLowerCase());
+  if(hk||kc){qs.delete('voditelj');qs.delete('k');history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs:'')+location.hash)}
+  try{const c=ls('kc');if(c){const h=await sha256(c);if(KEYS[h]){myNick=KEYS[h];myId='k'+h.slice(0,14)}}}catch(e){}
+  if(!myNick){myId=ls('uid');if(!myId){myId='g'+newId()+newId();ls('uid',myId)}}
   try{const k=ls('hk');isHost=!!k&&(await sha256(k))===HOST_HASH}catch(e){}
   booted=true;
   if(!window.mqtt){render();return}
@@ -613,7 +616,7 @@ function renderTeaser(){
         <div class="cdl">Do otvaranja darova · Badnjak, 24.12. u 20:00</div>
         <div class="cdg" id="cdg"></div>
         <div class="msg" id="msg">${esc(MSGS[0])}</div>
-        <div class="cdl" style="margin-top:22px">Ekipa · dodirni svoje ime 👇</div><div class="crew" id="crew"></div><div id="hostlive"></div>
+        <div class="cdl" style="margin-top:22px">Ekipa</div><div class="crew" id="crew"></div><div id="hostlive"></div>
         <div class="tcard">
           <h3>Što vas čeka</h3>
           <p>🎡 Kolo sreće · 🦌 Utrka sobova · 💣 Darovna bomba · 🎲 Kocke · ⚡ Kviz · 🤔 Procjena – i ludi zadaci za otvaranje darova pred kamerom.</p>
@@ -635,8 +638,7 @@ function renderCrew(){
   const el=$('#crew');if(!el)return;
   const on=new Set(peers.filter(p=>p.presence&&typeof p.presence.nick==='string').map(p=>p.presence.nick));if(myNick&&room)on.add(myNick);
   const taken=takenNames();
-  el.innerHTML=NAMES.map(n=>{const mine=n===myNick,t=taken.has(n)&&!mine;return `<button class="cw ${mine?'me':''} ${on.has(n)?'on':''}" data-c="${esc(n)}" ${t||!booted?'disabled':''}>${on.has(n)?'<i></i>':''}${esc(n)}${mine?' (ti)':''}</button>`}).join('');
-  el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{myNick=b.dataset.c;ls('nick',myNick);pushPresence();if(isHost)hostSync();meKey='';render()});
+  el.innerHTML=NAMES.map(n=>{const mine=n===myNick;return `<span class="cw ${mine?'me':''} ${on.has(n)?'on':''}">${on.has(n)?'<i></i>':''}${esc(n)}${mine?' (ti)':''}</span>`}).join('')+(booted?`<div style="flex-basis:100%;margin-top:10px;font-size:15px;color:#e8d9b5">${myNick?'✓ Prijavljen/a si kao <b>'+esc(myNick)+'</b>':'🔑 Otvori svoj <b>osobni link</b> koji si dobio/la na WhatsApp-u.'}</div>`:'');
   const hl=$('#hostlive');
   if(hl){if(isHost&&room){const others=peers.filter(p=>!p.isMe);const named=new Set(others.filter(p=>p.presence&&p.presence.nick).map(pidOf)).size;const anon=new Set(others.map(pidOf)).size-named;hl.innerHTML=`<div class="pill ok" style="margin-top:10px">● Uživo: ${named} s imenom${anon>0?` · još ${anon} gleda bez imena`:''}</div>`}else hl.innerHTML=''}
 }
@@ -672,18 +674,14 @@ function renderMe(){
   if(key===meKey)return;meKey=key;
   const el=$('#me');
   if(!booted||(!room&&!isHost)){el.innerHTML='';return}
-  if(!myNick||editing){
-    const taken=takenNames();
-    el.innerHTML=`<div class="card"><h2>${myNick?'Promijeni ime':'Tko si ti?'}</h2><p class="muted">Dodirni svoje ime.</p><div class="names">${NAMES.map(n=>{const t=taken.has(n)&&n!==myNick;return `<button class="nm ${n===myNick?'sel':''}" data-n="${esc(n)}" ${t?'disabled':''}>${esc(n)}${t?' ✓':''}</button>`}).join('')}</div>${myNick?'<button class="link" id="canc" style="margin-top:10px;color:var(--muted)">odustani</button>':''}</div>`;
-    el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{myNick=b.dataset.n;ls('nick',myNick);editing=false;pushPresence();if(isHost)hostSync();meKey='';render()});
-    const c=$('#canc');if(c)c.onclick=()=>{editing=false;render()};
+  if(!myNick){
+    el.innerHTML=`<div class="card"><h2>🔑 Ovo nije tvoj osobni link</h2><p>Otvori poveznicu koju si dobio/la na WhatsApp-u – s njom si automatski prijavljen/a pod svojim imenom.</p></div>`;
     return;
   }
   let sub='';
   if(removed)sub='<span class="muted">Voditelj te uklonio iz igre.</span>';
   else if(!inRoster)sub=hostOn?'<span class="muted">Uskoro ćeš biti dodan/a …</span>':'<span class="muted">Čekamo voditelja igre …</span>';
-  el.innerHTML=`<div class="mebar">Igraš kao <b>${esc(myNick)}</b><button class="link" id="edn">promijeni</button>${sub}</div>`;
-  $('#edn').onclick=()=>{editing=true;render()};
+  el.innerHTML=`<div class="mebar">Igraš kao <b>${esc(myNick)}</b>${sub}</div>`;
 }
 
 function renderStage(){
