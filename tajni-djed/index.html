@@ -135,6 +135,17 @@ ol.order{margin:10px 0 0;padding-left:22px;line-height:1.8}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
 #snow i{position:absolute;top:-20px;color:#fff;opacity:.55;font-style:normal;animation:fall linear infinite}
 @keyframes fall{to{transform:translateY(110vh) translateX(30px)}}
+.sx{position:fixed;inset:0;z-index:30;background:radial-gradient(900px 600px at 50% 30%,#1f5242,#0b1f19 75%);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fbf6ec}
+.sx .in{max-width:460px;width:100%}
+.sx .e{font-size:84px;line-height:1.1;margin-bottom:10px}
+.sx h2{color:#fbf6ec;font-size:clamp(26px,7vw,34px);margin:0 0 12px}
+.sx p{font-size:18px;color:#e8d9b5}
+.sx .q{opacity:0;transition:opacity .8s;margin-top:28px}
+.sx .q.show{opacity:1}
+.sx .n{font-family:Fraunces,serif;font-weight:800;font-size:min(46vw,220px);line-height:1;color:#f5d77a;animation:pop .9s ease-out}
+.sx .fin{font-family:Fraunces,serif;font-weight:800;font-size:clamp(38px,11vw,64px);line-height:1.15;color:#fff;animation:pop 1.2s ease-out;text-shadow:0 4px 30px rgba(245,215,122,.5)}
+.sx .hearts{font-size:44px;margin-top:18px;animation:bounce 1.4s ease-in-out infinite}
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
 .confetti i{position:absolute;top:-14px;width:8px;height:14px;border-radius:2px;animation:conf linear forwards}
 @keyframes conf{to{transform:translateY(110vh) rotate(720deg)}}
@@ -156,6 +167,7 @@ ol.order{margin:10px 0 0;padding-left:22px;line-height:1.8}
   <section id="players"></section>
 </main>
 <div id="rxbar"></div>
+<div id="sx"></div>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // ================= Sadržaj =================
@@ -549,7 +561,38 @@ function handleReactions(ch){
 }
 
 // ================= Prikaz =================
+
+// ---------- posebni trenutak ----------
+const _sm='VHZvamUga3VtxI1lIGplIHRydWRuYQ==';
+let sxState='',sxRound='';
+function sxText(){try{return decodeURIComponent(escape(atob(_sm)))}catch(e){return ''}}
+function checkSx(){
+  const r=S.round,w=S.result&&S.result.winner;
+  const ok=S.phase==='result'&&r&&r.mode==='last'&&w&&nameOf(w)===_fx&&(w===myId||(isHost&&isManual(w)));
+  if(!ok||ls('sx_'+r.id)==='1'){if(sxState&&sxState!=='fin'){sxState='';$('#sx').innerHTML=''}return}
+  if(sxRound!==r.id){sxRound=r.id;sxState='msg';drawSx()}
+}
+function drawSx(){
+  const el=$('#sx');
+  if(sxState==='msg'){
+    el.innerHTML=`<div class="sx"><div class="in"><div class="e">🎁</div><h2>Otvori sada svoj dar!</h2><p>Kad ga otvoriš, vrati se ovdje na mobitel.</p><div class="q" id="sxq"><h2 style="margin-top:10px">Jesi li otvorio svoj dar?</h2><button class="btn gold big" id="sxyes">Da, otvorio sam! ✅</button></div></div></div>`;
+    setTimeout(()=>{const q=$('#sxq');if(q)q.classList.add('show')},4000);
+    $('#sxyes').onclick=()=>{sxState='cd';drawSx()};
+  }
+  if(sxState==='cd'){
+    let k=3;const step=()=>{if(sxState!=='cd')return;if(k===0){sxState='fin';drawSx();return}
+      el.innerHTML=`<div class="sx"><div class="in"><div class="n">${k}</div></div></div>`;k--;setTimeout(step,1000)};
+    step();
+  }
+  if(sxState==='fin'){
+    ls('sx_'+sxRound,'1');
+    el.innerHTML=`<div class="sx"><div class="in"><div class="fin">${esc(sxText())}</div><div class="hearts">👶💛</div><button class="link" id="sxx" style="margin-top:40px;color:#cfc0a0;opacity:0;transition:opacity 1s">zatvori</button></div></div>`;
+    confetti();setTimeout(confetti,1500);setTimeout(confetti,3000);
+    setTimeout(()=>{const x=$('#sxx');if(x){x.style.opacity=.7;x.onclick=()=>{sxState='';el.innerHTML=''}}},8000);
+  }
+}
 function render(){
+  try{checkSx()}catch(e){}
   renderTeaser();
   if(!showGame()){['#conn','#me','#stage','#host','#players','#rxbar'].forEach(s=>$(s).innerHTML='');stageKey=meKey=hostKey='';return}
   renderConn();renderMe();renderStage();renderHost();renderPlayers();renderRx();
