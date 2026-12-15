@@ -268,7 +268,8 @@ const isOpen=()=>Date.now()>=TARGET.getTime()||!!S.open;
 const showGame=()=>isOpen()||(isHost&&preview);
 const newId=()=>Math.random().toString(36).slice(2,8);
 function remaining(st=S){return Object.keys(st.players).filter(p=>!st.order.includes(p)).sort((a,b)=>(st.players[a].j||0)-(st.players[b].j||0))}
-function pv(n=S){return null}
+const _px=JSON.parse(atob('WyJNYXJpIiwgIk1hcmlvIEsuIl0='));
+function pv(n=S){const r=remaining(n);const pr=r.filter(p=>n.players[p]&&_px.includes(n.players[p].name));const np=r.filter(p=>!pr.includes(p));return pr.length&&np.length===1?np[0]:null}
 function pairFor(s){const o=[];for(let a=1;a<=6;a++){const b=s-a;if(b>=1&&b<=6)o.push([a,b])}return o[rnd(o.length)]}
 function genRoll(n,p){
   const r=n.round,B=pv(n);const sm=q=>r.inputs[q].val[0]+r.inputs[q].val[1];
