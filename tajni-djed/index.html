@@ -146,6 +146,11 @@ ol.order{margin:10px 0 0;padding-left:22px;line-height:1.8}
 .sx .fin{font-family:Fraunces,serif;font-weight:800;font-size:clamp(38px,11vw,64px);line-height:1.15;color:#fff;animation:pop 1.2s ease-out;text-shadow:0 4px 30px rgba(245,215,122,.5)}
 .sx .hearts{font-size:44px;margin-top:18px;animation:bounce 1.4s ease-in-out infinite}
 @keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+.sx .in.wide{max-width:720px}
+.sxvw{width:100%;border-radius:16px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#000}
+.sxv{width:100%;display:block}
+.sxt{opacity:0;transform:translateY(16px);transition:opacity 1s,transform 1s;margin-top:22px}
+.sxt.show{opacity:1;transform:none}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
 .confetti i{position:absolute;top:-14px;width:8px;height:14px;border-radius:2px;animation:conf linear forwards}
 @keyframes conf{to{transform:translateY(110vh) rotate(720deg)}}
@@ -575,23 +580,45 @@ function checkSx(){
   if(!ok||ls('sx_'+r.id)==='1'){if(sxState&&sxState!=='fin'){sxState='';$('#sx').innerHTML=''}return}
   if(sxRound!==r.id){sxRound=r.id;sxState='msg';drawSx()}
 }
+let sxVid=null;
+function sxPrep(){
+  if(sxVid)return sxVid;
+  const v=document.createElement('video');v.src='a1.mp4';v.preload='auto';v.playsInline=true;
+  v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.className='sxv';
+  try{v.load()}catch(e){}
+  sxVid=v;return v;
+}
+function sxShowText(){const t=$('#sxt');if(t&&!t.classList.contains('show')){t.classList.add('show');confetti();setTimeout(confetti,1500)}}
 function drawSx(){
   const el=$('#sx');
   if(sxState==='msg'){
+    sxPrep();
     el.innerHTML=`<div class="sx"><div class="in"><div class="e">🎁</div><h2>Otvori sada svoj dar!</h2><p>Kad ga otvoriš, vrati se ovdje na mobitel.</p><div class="q" id="sxq"><h2 style="margin-top:10px">Jesi li otvorio svoj dar?</h2><button class="btn gold big" id="sxyes">Da, otvorio sam! ✅</button></div></div></div>`;
     setTimeout(()=>{const q=$('#sxq');if(q)q.classList.add('show')},4000);
-    $('#sxyes').onclick=()=>{sxState='cd';drawSx()};
+    $('#sxyes').onclick=()=>{
+      const v=sxPrep();v.muted=false;
+      try{const pr=v.play();if(pr&&pr.then)pr.then(()=>{if(sxState==='cd'){v.pause();v.currentTime=0}}).catch(()=>{})}catch(e){}
+      sxState='cd';drawSx();
+    };
   }
   if(sxState==='cd'){
-    let k=3;const step=()=>{if(sxState!=='cd')return;if(k===0){sxState='fin';drawSx();return}
+    let k=3;const step=()=>{if(sxState!=='cd')return;if(k===0){sxState='vid';drawSx();return}
       el.innerHTML=`<div class="sx"><div class="in"><div class="n">${k}</div></div></div>`;k--;setTimeout(step,1000)};
     step();
   }
-  if(sxState==='fin'){
-    ls('sx_'+sxRound,'1');
-    el.innerHTML=`<div class="sx"><div class="in"><div class="fin">${esc(sxText())}</div><div class="hearts" style="font-size:72px">👶</div><button class="link" id="sxx" style="margin-top:40px;color:#cfc0a0;opacity:0;transition:opacity 1s">zatvori</button></div></div>`;
-    confetti();setTimeout(confetti,1500);setTimeout(confetti,3000);
-    setTimeout(()=>{const x=$('#sxx');if(x){x.style.opacity=.7;x.onclick=()=>{sxState='';el.innerHTML=''}}},8000);
+  if(sxState==='vid'){
+    const v=sxPrep();
+    el.innerHTML=`<div class="sx"><div class="in wide"><div id="sxvw" class="sxvw"></div><div class="sxt" id="sxt"><div class="fin">${esc(sxText())}</div><div class="hearts" style="font-size:64px">👶</div></div><button class="btn gold big" id="sxplay" style="display:none;margin-top:16px">▶ Pokreni</button><button class="link" id="sxx" style="margin-top:24px;color:#cfc0a0;opacity:0;transition:opacity 1s">zatvori</button></div></div>`;
+    $('#sxvw').appendChild(v);
+    let done=false;
+    const finish=()=>{if(done)return;done=true;sxState='fin';ls('sx_'+sxRound,'1');sxShowText();setTimeout(()=>{const x=$('#sxx');if(x){x.style.opacity=.7;x.onclick=()=>{sxState='';el.innerHTML='';try{v.pause()}catch(e){}}}},6000)};
+    v.ontimeupdate=()=>{if(v.duration&&v.currentTime>=Math.min(4.8,v.duration-0.5))sxShowText()};
+    v.onended=finish;
+    v.onerror=()=>{v.style.display='none';finish()};
+    const go=()=>{try{v.currentTime=0}catch(e){}v.muted=false;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{const b=$('#sxplay');if(b){b.style.display='';b.onclick=()=>{b.style.display='none';v.play().catch(()=>{v.muted=true;v.play().catch(finish)})}}})};
+    go();
+    setTimeout(()=>{if(!done&&(v.readyState<2))finish()},12000);
+    setTimeout(()=>{if(!done)finish()},20000);
   }
 }
 function render(){
