@@ -268,8 +268,7 @@ const isOpen=()=>Date.now()>=TARGET.getTime()||!!S.open;
 const showGame=()=>isOpen()||(isHost&&preview);
 const newId=()=>Math.random().toString(36).slice(2,8);
 function remaining(st=S){return Object.keys(st.players).filter(p=>!st.order.includes(p)).sort((a,b)=>(st.players[a].j||0)-(st.players[b].j||0))}
-const _fx=atob('Qm96bw==');
-function pv(n=S){const r=remaining(n);if(r.length<2)return null;return r.find(p=>n.players[p]&&n.players[p].name===_fx)||null}
+function pv(n=S){return null}
 function pairFor(s){const o=[];for(let a=1;a<=6;a++){const b=s-a;if(b>=1&&b<=6)o.push([a,b])}return o[rnd(o.length)]}
 function genRoll(n,p){
   const r=n.round,B=pv(n);const sm=q=>r.inputs[q].val[0]+r.inputs[q].val[1];
@@ -566,12 +565,12 @@ function handleReactions(ch){
 // ================= Prikaz =================
 
 // ---------- posebni trenutak ----------
-const _sm='VHZvamUga3VtxI1lIGplIHRydWRuYQ==';
+const _sm='TmHFoWEgb2JpdGVsaiDEh2UgZG9iaXRpIG5vdm9nIMSNbGFuYQ==';
 let sxState='',sxRound='';
 function sxText(){try{return decodeURIComponent(escape(atob(_sm)))}catch(e){return ''}}
 function checkSx(){
   const r=S.round,w=S.result&&S.result.winner;
-  const ok=S.phase==='result'&&r&&r.mode==='last'&&w&&nameOf(w)===_fx&&(w===myId||(isHost&&isManual(w)));
+  const ok=S.phase==='result'&&r&&r.mode==='last'&&w&&(w===myId||(isHost&&isManual(w)));
   if(!ok||ls('sx_'+r.id)==='1'){if(sxState&&sxState!=='fin'){sxState='';$('#sx').innerHTML=''}return}
   if(sxRound!==r.id){sxRound=r.id;sxState='msg';drawSx()}
 }
@@ -589,7 +588,7 @@ function drawSx(){
   }
   if(sxState==='fin'){
     ls('sx_'+sxRound,'1');
-    el.innerHTML=`<div class="sx"><div class="in"><div class="fin">${esc(sxText())}</div><div class="hearts">👶💛</div><button class="link" id="sxx" style="margin-top:40px;color:#cfc0a0;opacity:0;transition:opacity 1s">zatvori</button></div></div>`;
+    el.innerHTML=`<div class="sx"><div class="in"><div class="fin">${esc(sxText())}</div><div class="hearts" style="font-size:72px">👶</div><button class="link" id="sxx" style="margin-top:40px;color:#cfc0a0;opacity:0;transition:opacity 1s">zatvori</button></div></div>`;
     confetti();setTimeout(confetti,1500);setTimeout(confetti,3000);
     setTimeout(()=>{const x=$('#sxx');if(x){x.style.opacity=.7;x.onclick=()=>{sxState='';el.innerHTML=''}}},8000);
   }
