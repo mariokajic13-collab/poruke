@@ -610,14 +610,14 @@ function drawSx(){
     const v=sxPrep();
     el.innerHTML=`<div class="sx"><div class="in wide"><div id="sxvw" class="sxvw"></div><div class="sxt" id="sxt"><div class="fin">${esc(sxText())}</div><div class="hearts" style="font-size:64px">👶</div></div><button class="btn gold big" id="sxplay" style="display:none;margin-top:16px">▶ Pokreni</button><button class="link" id="sxx" style="margin-top:24px;color:#cfc0a0;opacity:0;transition:opacity 1s">zatvori</button></div></div>`;
     $('#sxvw').appendChild(v);
-    let done=false;
-    const finish=()=>{if(done)return;done=true;sxState='fin';ls('sx_'+sxRound,'1');sxShowText();setTimeout(()=>{const x=$('#sxx');if(x){x.style.opacity=.7;x.onclick=()=>{sxState='';el.innerHTML='';try{v.pause()}catch(e){}}}},6000)};
-    v.ontimeupdate=()=>{if(v.duration&&v.currentTime>=Math.min(4.8,v.duration-0.5))sxShowText()};
+    let done=false,failed=false,boomed=false;
+    const finish=()=>{if(done)return;done=true;sxState='fin';ls('sx_'+sxRound,'1');if(failed||!boomed)sxShowText();setTimeout(()=>{const x=$('#sxx');if(x){x.style.opacity=.7;x.onclick=()=>{sxState='';el.innerHTML='';try{v.pause()}catch(e){}}}},6000)};
+    v.ontimeupdate=()=>{if(!boomed&&v.duration&&v.currentTime>=5.0){boomed=true;confetti();setTimeout(confetti,1500)}};
     v.onended=finish;
-    v.onerror=()=>{v.style.display='none';finish()};
+    v.onerror=()=>{failed=true;v.style.display='none';finish()};
     const go=()=>{try{v.currentTime=0}catch(e){}v.muted=false;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{const b=$('#sxplay');if(b){b.style.display='';b.onclick=()=>{b.style.display='none';v.play().catch(()=>{v.muted=true;v.play().catch(finish)})}}})};
     go();
-    setTimeout(()=>{if(!done&&(v.readyState<2))finish()},12000);
+    setTimeout(()=>{if(!done&&(v.readyState<2)){failed=true;v.style.display='none';finish()}},12000);
     setTimeout(()=>{if(!done)finish()},20000);
   }
 }
