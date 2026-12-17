@@ -742,9 +742,10 @@ function buildStage(){
     return `<div class="card center"><div class="gift">🎄</div><div class="big">Svi darovi su otvoreni!</div><p>Sretan Božić svima ✨</p>${top?`<p>🏆 Najbolji detektiv: <b>${esc(nameOf(top[0]))}</b></p>`:''}<div style="text-align:left">${S.order.length?'<h3 style="margin-top:14px">Redoslijed</h3>':''}${orderHTML()}${scoresHTML()}</div></div>`;
   }
   if(S.phase==='who'&&r){
-    const me=myId===r.opener;const myVote=(r.votes[myId])||(myWho&&myWho.rid===r.id&&myWho.vote);const iClaim=r.claim===myId||(myWho&&myWho.rid===r.id&&myWho.claim);
+    const spec=!myNick||!S.players[myId];const me=myId===r.opener;const myVote=(r.votes[myId])||(myWho&&myWho.rid===r.id&&myWho.vote);const iClaim=r.claim===myId||(myWho&&myWho.rid===r.id&&myWho.claim);
     let h=`<div class="tag">🕵️ Detektivska runda</div><h2>Tko je bio tajni Djed Božićnjak za: ${esc(nameOf(r.opener))}?</h2>`;
-    if(me)h+='<p>Ostali sada pogađaju tko te darivao. 🤫 Šuti i uživaj!</p>';
+    if(spec)h+='<p>🕵️ Igrači sada pogađaju tko je darivao. Tajni Djed Božićnjak se javlja tajno na svom mobitelu.</p>';
+    else if(me)h+='<p>Ostali sada pogađaju tko te darivao. 🤫 Šuti i uživaj!</p>';
     else if(iClaim)h+='<p>🎅 Javio/la si se kao tajni Djed Božićnjak. Pokeraško lice, molim!</p>';
     else{
       h+=`<p class="muted">Tvoj glas:</p><div class="names">${Object.keys(S.players).filter(p=>p!==r.opener&&p!==myId).map(p=>`<button class="nm ${myVote===p?'sel':''}" data-v="${esc(p)}" ${myVote?'disabled':''}>${esc(nameOf(p))}</button>`).join('')}</div>`;
@@ -764,12 +765,12 @@ function buildStage(){
   }
   const m=MODES[r.mode]||{e:'🎁',t:'Finale'};
   let h=`<div class="tag">${m.e} ${m.t}</div>`;
-  const amIn=r.active.includes(myId);
+  const amIn=r.active.includes(myId);const spec=!myNick||!S.players[myId];
   if(S.phase==='play'){
     if(r.mode==='wheel')h+=wheelSVG(r.pool,0)+'<p class="center muted">Kolo se vrti …</p>';
     if(r.mode==='race'){
       h+=`<h2>Prvi sob na cilju otvara dar!</h2><div class="go" id="go"></div><div class="lanes" id="lanes"></div>`;
-      h+=amIn?`<button class="btn red big tap" id="tapb" disabled>TAPKAJ! 🦌</button>`:'<p class="muted center">Ne utrkuješ se u ovoj rundi – navijaj!</p>';
+      h+=amIn?`<button class="btn red big tap" id="tapb" disabled>TAPKAJ! 🦌</button>`:spec?'<p class="muted center">Igrači tapkaju – navijaj! 📣</p>':'<p class="muted center">Ne utrkuješ se u ovoj rundi – navijaj!</p>';
     }
     if(r.mode==='bomb'){
       const mine=r.holder===myId;
@@ -780,18 +781,18 @@ function buildStage(){
     }
     if(r.mode==='dice'){
       h+=`<h2>${r.sub?'Doigravanje! Neriješeno između '+r.active.map(p=>esc(nameOf(p))).join(' i '):'Najveći zbroj otvara dar'}</h2>`;
-      h+=amIn&&!isManual(myId)?`<div class="dicebox"><div id="mydice" class="dice">🎲🎲</div><button class="btn red big" id="roll">Baci kocke!</button></div>`:'<p class="muted">U ovoj rundi ne bacaš – gledaj!</p>';
+      h+=amIn&&!isManual(myId)?`<div class="dicebox"><div id="mydice" class="dice">🎲🎲</div><button class="btn red big" id="roll">Baci kocke!</button></div>`:spec?'<p class="muted">Igrači bacaju kocke …</p>':'<p class="muted">U ovoj rundi ne bacaš – gledaj!</p>';
       h+='<div id="dyn"></div>';
     }
     if(r.mode==='guess'){
       h+=`<h2>${esc(QE[r.qi].q)}</h2>`;
-      h+=amIn?`<div id="gbox"><form id="gf" class="row"><input id="gv" inputmode="decimal" autocomplete="off" placeholder="Tvoja procjena"><button class="btn red">Pošalji</button></form></div>`:'<p class="muted">U ovoj rundi ne pogađaš.</p>';
+      h+=amIn?`<div id="gbox"><form id="gf" class="row"><input id="gv" inputmode="decimal" autocomplete="off" placeholder="Tvoja procjena"><button class="btn red">Pošalji</button></form></div>`:spec?'<p class="muted">Igrači upisuju svoju procjenu … Pročitaj pitanje naglas! 📣</p>':'<p class="muted">U ovoj rundi ne pogađaš.</p>';
       h+='<div id="dyn"></div>';
     }
     if(r.mode==='quiz'){
       const q=QQ[r.qi];
       h+=`<h2>${esc(q.q)}</h2><div class="opts">${q.o.map((o,i)=>`<button class="opt" data-i="${i}" ${amIn?'':'disabled'}>${'ABCD'[i]} · ${esc(o)}</button>`).join('')}</div>`;
-      h+=(amIn?'':'<p class="muted" style="margin-top:10px">U ovoj rundi ne odgovaraš.</p>')+'<div id="dyn"></div>';
+      h+=(amIn?'':spec?'<p class="muted" style="margin-top:10px">Igrači biraju odgovor … Pročitaj pitanje naglas! 📣</p>':'<p class="muted" style="margin-top:10px">U ovoj rundi ne odgovaraš.</p>')+'<div id="dyn"></div>';
     }
     return `<div class="card">${h}</div>`;
   }
@@ -933,7 +934,8 @@ function renderHost(){
     else if(!rem.length)h+='<p>Svi su otvorili darove.</p><button class="btn red big" data-a="finish">Završi igru 🎄</button>';
     else if(rem.length===1)h+=`<button class="btn red big" data-a="last">🎁 Zadnji dar: ${esc(nameOf(rem[0]))}</button>`;
     else{const why=modeBlock(),fin=!!pv();
-      h+=`<p>Sljedeća igra (čeka još <b>${rem.length}</b>):</p><div class="modes">${Object.entries(MODES).map(([k,m])=>why[k]?`<button class="mode off" disabled><span class="e">${m.e}</span><b>${m.t}</b><small>⛔ ${why[k]}</small></button>`:`<button class="mode${fin&&(k==='guess'||k==='quiz')?' warn':''}" data-m="${k}"><span class="e">${m.e}</span><b>${m.t}</b><small>${fin&&(k==='guess'||k==='quiz')?'⚠️ Završnica – bolje odaberi drugu igru':m.d}</small></button>`).join('')}</div>`}
+      const onl=new Set(peers.filter(p=>p.presence&&p.presence.nick).map(pidOf));
+      h+=`<p style="font-size:14px" class="muted">Čekaju: ${rem.map(p=>`${isManual(p)?'📵':onl.has(p)?'🟢':'⚪'} ${esc(nameOf(p))}`).join(' · ')}</p><p>Sljedeća igra (čeka još <b>${rem.length}</b>):</p><div class="modes">${Object.entries(MODES).map(([k,m])=>why[k]?`<button class="mode off" disabled><span class="e">${m.e}</span><b>${m.t}</b><small>⛔ ${why[k]}</small></button>`:`<button class="mode${fin&&(k==='guess'||k==='quiz')?' warn':''}" data-m="${k}"><span class="e">${m.e}</span><b>${m.t}</b><small>${fin&&(k==='guess'||k==='quiz')?'⚠️ Završnica – bolje odaberi drugu igru':m.d}</small></button>`).join('')}</div>`}
   }
   if(S.phase==='play'&&r){
     const got=r.inputs?r.active.filter(p=>r.inputs[p]).length:0;
@@ -945,11 +947,11 @@ function renderHost(){
     h+='<button class="btn ghost" data-a="abort">Prekini rundu</button>';
   }
   if(S.phase==='result'){
-    if(S.result&&S.result.winner)h+=`<button class="btn red big" data-a="opened">✓ ${esc(nameOf(S.result.winner))} je otvorio/la → Tko je bio tajni Djed?</button><button class="btn" data-a="openedSkip" style="width:100%;margin-bottom:8px">✓ Otvoreno, bez pogađanja</button><button class="btn ghost" data-a="task">🔀 Drugi zadatak</button> <button class="btn ghost" data-a="abort">Ne računaj</button>`;
+    if(S.result&&S.result.winner)h+=`<p style="font-size:14px" class="muted">Kad ${esc(nameOf(S.result.winner))} otvori dar u pozivu:</p><button class="btn red big" data-a="opened">✓ Otvoreno → pogađamo tajnog Djeda 🕵️</button><button class="btn" data-a="openedSkip" style="width:100%;margin-bottom:8px">✓ Otvoreno, bez pogađanja</button><button class="btn ghost" data-a="task">🔀 Drugi zadatak</button> <button class="btn ghost" data-a="abort">↩ Ne računaj</button>`;
     else h+='<button class="btn red big" data-a="again">Novo pitanje</button><button class="btn ghost" data-a="abort">Natrag</button>';
   }
   if(S.phase==='who'&&r){
-    h+=`<button class="btn red big" data-a="reveal" ${r.claim?'':'disabled'}>Otkrij tajnog Djeda (${Object.keys(r.votes).length} glasova)</button>`;
+    h+=`<p style="font-size:14px" class="muted">${r.claim?'✅ Tajni Djed se javio. Kad svi glasaju, otkrij!':'⏳ Čeka se da se tajni Djed tajno javi na svom mobitelu …'}</p><button class="btn red big" data-a="reveal" ${r.claim?'':'disabled'}>Otkrij tajnog Djeda (${Object.keys(r.votes).length} glasova)</button>`;
     if(!r.claim){const man=Object.keys(S.players).filter(p=>isManual(p)&&p!==r.opener);if(man.length)h+=`<p class="muted" style="font-size:14px">Tajni Djed nema stranicu otvorenu? Kad se javi u pozivu, označi ga:</p><div class="names" style="margin-bottom:8px">${man.map(p=>`<button class="nm" data-cl="${esc(p)}">${esc(nameOf(p))}</button>`).join('')}</div>`}
     h+='<button class="btn ghost" data-a="next">Preskoči</button>';
   }
