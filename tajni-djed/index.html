@@ -327,7 +327,7 @@ setInterval(()=>{if(client&&client.connected&&Object.keys(myPres).length)publish
 (async()=>{
   render();
   const qs=new URLSearchParams(location.search);const hk=qs.get('voditelj'),kc=qs.get('k');
-  if(hk)ls('hk',hk);if(kc){const v=kc.trim().toLowerCase();if(v==='off'){try{localStorage.removeItem('wx_kc')}catch(e){}}else ls('kc',v)}
+  if(hk){if(hk.trim().toLowerCase()==='off'){try{localStorage.removeItem('wx_hk')}catch(e){}}else ls('hk',hk)}if(kc){const v=kc.trim().toLowerCase();if(v==='off'){try{localStorage.removeItem('wx_kc')}catch(e){}}else ls('kc',v)}
   if(hk||kc){qs.delete('voditelj');qs.delete('k');history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs:'')+location.hash)}
   try{const c=ls('kc');if(c){const h=await sha256(c);if(KEYS[h]){myNick=KEYS[h];myId='k'+h.slice(0,14)}}}catch(e){}
   if(!myNick){myId=ls('uid');if(!myId){myId='g'+newId()+newId();ls('uid',myId)}}
