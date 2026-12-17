@@ -327,7 +327,7 @@ setInterval(()=>{if(client&&client.connected&&Object.keys(myPres).length)publish
 (async()=>{
   render();
   const qs=new URLSearchParams(location.search);const hk=qs.get('voditelj'),kc=qs.get('k');
-  if(hk)ls('hk',hk);if(kc)ls('kc',kc.trim().toLowerCase());
+  if(hk)ls('hk',hk);if(kc){const v=kc.trim().toLowerCase();if(v==='off'){try{localStorage.removeItem('wx_kc')}catch(e){}}else ls('kc',v)}
   if(hk||kc){qs.delete('voditelj');qs.delete('k');history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs:'')+location.hash)}
   try{const c=ls('kc');if(c){const h=await sha256(c);if(KEYS[h]){myNick=KEYS[h];myId='k'+h.slice(0,14)}}}catch(e){}
   if(!myNick){myId=ls('uid');if(!myId){myId='g'+newId()+newId();ls('uid',myId)}}
@@ -672,7 +672,7 @@ function renderCrew(){
   const el=$('#crew');if(!el)return;
   const on=new Set(peers.filter(p=>p.presence&&typeof p.presence.nick==='string').map(p=>p.presence.nick));if(myNick&&room)on.add(myNick);
   const taken=takenNames();
-  el.innerHTML=NAMES.map(n=>{const mine=n===myNick;return `<span class="cw ${mine?'me':''} ${on.has(n)?'on':''}">${on.has(n)?'<i></i>':''}${esc(n)}${mine?' (ti)':''}</span>`}).join('')+(booted?`<div style="flex-basis:100%;margin-top:10px;font-size:15px;color:#e8d9b5">${myNick?'✓ Prijavljen/a si kao <b>'+esc(myNick)+'</b>':'🔑 Otvori svoj <b>osobni link</b> koji si dobio/la na WhatsApp-u.'}</div>`:'');
+  el.innerHTML=NAMES.map(n=>{const mine=n===myNick;return `<span class="cw ${mine?'me':''} ${on.has(n)?'on':''}">${on.has(n)?'<i></i>':''}${esc(n)}${mine?' (ti)':''}</span>`}).join('')+(booted?`<div style="flex-basis:100%;margin-top:10px;font-size:15px;color:#e8d9b5">${myNick?'✓ Prijavljen/a si kao <b>'+esc(myNick)+'</b>':isHost?'🎅 Ovaj uređaj je samo voditelj igre.':'🔑 Otvori svoj <b>osobni link</b> koji si dobio/la na WhatsApp-u.'}</div>`:'');
   const hl=$('#hostlive');
   if(hl){if(isHost&&room){const others=peers.filter(p=>!p.isMe);const named=new Set(others.filter(p=>p.presence&&p.presence.nick).map(pidOf)).size;const anon=new Set(others.map(pidOf)).size-named;hl.innerHTML=`<div class="pill ok" style="margin-top:10px">● Uživo: ${named} s imenom${anon>0?` · još ${anon} gleda bez imena`:''}</div>`}else hl.innerHTML=''}
 }
@@ -708,6 +708,10 @@ function renderMe(){
   if(key===meKey)return;meKey=key;
   const el=$('#me');
   if(!booted||(!room&&!isHost)){el.innerHTML='';return}
+  if(!myNick&&isHost){
+    el.innerHTML=`<div class="mebar">🎅 Ovaj uređaj je <b>samo voditelj igre</b> (ne igra).</div>`;
+    return;
+  }
   if(!myNick){
     el.innerHTML=`<div class="card"><h2>🔑 Ovo nije tvoj osobni link</h2><p>Otvori poveznicu koju si dobio/la na WhatsApp-u – s njom si automatski prijavljen/a pod svojim imenom.</p></div>`;
     return;
