@@ -70,6 +70,9 @@ input:focus{outline:2px solid var(--gold);border-color:transparent}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mode{font:inherit;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;color:var(--ink)}
 .mode:hover{border-color:var(--gold)}
+.mode.off{opacity:.45;cursor:default}
+.mode.off:hover{border-color:var(--line)}
+.mode.warn{border-color:#e9c46a;background:#fffaf0}
 .mode:last-child{grid-column:1/-1}
 .mode .e{font-size:26px}
 .mode small{color:var(--muted);font-size:12.5px;line-height:1.35}
@@ -497,7 +500,7 @@ function pickQ(n,kind,len){
   const qi=free[rnd(free.length)];n.usedQ[kind]=used.concat(qi);return qi;
 }
 function startRound(mode){
-  if(mode==='surprise'){const ms=pv()?['wheel','race','bomb','dice']:['wheel','race','bomb','dice','guess','quiz'];mode=ms[rnd(ms.length)]}
+  if(mode==='surprise'){const bl=modeBlock();const ms=(pv()?['wheel','race','bomb','dice']:['wheel','race','bomb','dice','guess','quiz']).filter(k=>!bl[k]);mode=ms[rnd(ms.length)]}
   const pool=remaining();if(pool.length<2)return;
   let active=pool.slice();
   if(['guess','quiz','race'].includes(mode)){active=pool.filter(p=>!isManual(p));if(active.length<1||(mode==='race'&&active.length<2)){mode='wheel';active=pool.slice()}}
@@ -514,6 +517,10 @@ function startRound(mode){
 }
 function wheelDone(id){if(S.phase==='play'&&S.round&&S.round.id===id)commit(n=>{n.phase='result';n.result={winner:n.round.winner,task:rnd(TASKS.length)}})}
 const after=n=>remaining(n).length?'lobby':'done';
+function modeBlock(){const dev=remaining().filter(p=>!isManual(p)).length,b={};
+  if(dev<2)b.race='Treba barem 2 igrača koji čekaju i imaju otvorenu stranicu.';
+  if(dev<1){b.guess=b.quiz='Treba barem 1 igrač s otvorenom stranicom.'}
+  return b}
 
 function hostAction(a){
   const r=S.round;
@@ -921,7 +928,8 @@ function renderHost(){
     if(!Object.keys(S.players).length)h+='<p class="muted">Još nitko nije tu. Odaberi gore svoje ime i pošalji poveznicu svima.</p>';
     else if(!rem.length)h+='<p>Svi su otvorili darove.</p><button class="btn red big" data-a="finish">Završi igru 🎄</button>';
     else if(rem.length===1)h+=`<button class="btn red big" data-a="last">🎁 Zadnji dar: ${esc(nameOf(rem[0]))}</button>`;
-    else h+=`<p>Sljedeća igra (čeka još <b>${rem.length}</b>):</p><div class="modes">${Object.entries(MODES).map(([k,m])=>`<button class="mode" data-m="${k}"><span class="e">${m.e}</span><b>${m.t}</b><small>${m.d}</small></button>`).join('')}</div>`;
+    else{const why=modeBlock(),fin=!!pv();
+      h+=`<p>Sljedeća igra (čeka još <b>${rem.length}</b>):</p><div class="modes">${Object.entries(MODES).map(([k,m])=>why[k]?`<button class="mode off" disabled><span class="e">${m.e}</span><b>${m.t}</b><small>⛔ ${why[k]}</small></button>`:`<button class="mode${fin&&(k==='guess'||k==='quiz')?' warn':''}" data-m="${k}"><span class="e">${m.e}</span><b>${m.t}</b><small>${fin&&(k==='guess'||k==='quiz')?'⚠️ Završnica – bolje odaberi drugu igru':m.d}</small></button>`).join('')}</div>`}
   }
   if(S.phase==='play'&&r){
     const got=r.inputs?r.active.filter(p=>r.inputs[p]).length:0;
